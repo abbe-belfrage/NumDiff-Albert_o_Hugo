@@ -22,7 +22,7 @@ def FDMd2dx2(L, BCleft, BCright, N = 100):
     A = 1 / (dx ** 2) * A
     BC_corr = np.zeros(N)
     if isinstance(BCleft, Dirichlet) & isinstance(BCright, Dirichlet):
-        grid = np.linspace(0, L, N + 2)
+        grid = np.linspace(0, L, N + 2)                                                 #Osäker på om det bör vara N+2 eller N+1. Se project instructions
         BC_corr[0] = BCleft.value / (dx ** 2)
         BC_corr[-1] = BCright.value / (dx ** 2)
     if isinstance(BCleft, Dirichlet) & isinstance(BCright, Neumann):                    #Approach 1 from lecture notes week3
@@ -33,6 +33,46 @@ def FDMd2dx2(L, BCleft, BCright, N = 100):
         A[N - 1, N - 2] = 2 * A[N - 1, N -2]
 
     return dx, grid, A, BC_corr
+
+def FDMSturmLiouville(a, b, BCleft, BCright, q, N = 100):
+    grid = np.linspace(a, b, N + 2)
+    dx = (b - a) / N
+    A = sp.sparse.diags([1, -2, 1], [-1, 0, 1], shape = (N, N))
+    A = A.tocsr()
+    for i in range(len(grid) - 2):
+        A[i, i] = A[i, i] - q(i * dx) * dx ** 2
+    A = 1 / (dx ** 2) * A
+    if isinstance(BCleft, Dirichlet) & isinstance(BCright, Dirichlet): 
+        pass                                        
+    if isinstance(BCleft, Dirichlet) & isinstance(BCright, Neumann):                   
+        grid = np.linspace(a, b, N)                                                   
+        grid = np.concatenate((0, grid), axis = None)
+        BC_corr = np.zeros(N)                                   
+        BC_corr[-1] = 2 * BCright.value / dx
+        A[N - 1, N - 2] = 2 * A[N - 1, N -2]
+
+    return dx, grid, A, BC_corr
+
+
+### Task4 ###
+
+a = 0
+b = 1
+BC1 = Dirichlet(0)
+BC2 = Neumann(0)
+N = 499
+def q(x):
+    return 0
+
+(dx, grid, A, BCcorr) = FDMSturmLiouville(a, b, BC1, BC2, q, N)
+
+E, V = scipy.sparse.linalg.eigs(A, k = 3, which = 'SM')
+ind = np.argsort(np.abs(E))
+E = E[ind]
+V = V[:,ind]
+
+print(E)
+
 
 
 ### TASK3 ###
