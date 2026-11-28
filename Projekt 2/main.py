@@ -26,8 +26,8 @@ def FDMd2dx2(L, BCleft, BCright, N = 100):
         BC_corr[0] = BCleft.value / (dx ** 2)
         BC_corr[-1] = BCright.value / (dx ** 2)
     if isinstance(BCleft, Dirichlet) & isinstance(BCright, Neumann):                    #Approach 1 from lecture notes week3
-        grid = np.linspace(dx, L, N)
-        grid = np.concatenate((0, grid), axis = None)
+        grid = np.linspace(dx, L, N)                                                    #I replace beta in with u_(N+1) in the notes from the project instructions
+        grid = np.concatenate((0, grid), axis = None)                                   #I then use u_(N+1) = u_(N-1) + 2* delta_x * beta from lecture notes on approach one
         BC_corr[0] = BCleft.value / (dx ** 2)
         BC_corr[-1] = 2 * BCright.value / dx
         A[N - 1, N - 2] = 2 * A[N - 1, N -2]
