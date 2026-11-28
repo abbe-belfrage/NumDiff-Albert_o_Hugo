@@ -34,82 +34,134 @@ def FDMd2dx2(L, BCleft, BCright, N = 100):
 
     return dx, grid, A, BC_corr
 
-# xx = np.linspace(0, L, N + 2)   # grid + boundary points
-# x = xx [1:-1]                   # only the computational points
 
-def f(grid):
-    x = np.e ** grid
-    return x
+### TASK3 ###
 
-L = 3
-N = 50
-BC1 = Dirichlet(1)
-BC2 = Dirichlet(np.e)
+# Step 1 - solving M´´ = q(x)
 
-# def exact(x):                                 #Dirchlet-Neumann Homogenous
-#     y = np.e ** x + (np.e-np.e**3) * x
-#     return y
+L = 10 #m
+N = 999
+BC1 = Dirichlet(0)      #Given assumptions
+BC2 = Dirichlet(0) 
+def q(x):
+    return - 50 * 10 **3        # q(x) = -50 kN/m
 
-def exact(x):                                   #Dirichlet-Dirichlet Homogenous
-    y = np.e ** x + (np.e-np.e**3) / 3 * x
+(dx, grid, A, BCcorr) = FDMd2dx2(L, BC1, BC2, N)
+
+grid_comp = grid[1:-1]
+RHS = q(grid_comp) - BCcorr
+M = sp.sparse.linalg.spsolve(A, RHS)  
+M = np.concatenate((BC1.value, M), axis = None)
+M = np.concatenate((M, BC2.value), axis = None)
+
+# Step 2 - Solving u´´ = M(x) / (EI)
+
+L = 10 #m
+N = 999
+BC1 = Dirichlet(0)      #Given assumptions          
+BC2 = Dirichlet(0)      #Technically unnecessary but let us be thorough
+E = 1.9 * 10 ** 11 #N / m^2
+
+def I(x):
+    y = 10 ** (-3) * (3 - 2 * (np.cos(np.pi * x / L)**12))
     return y
 
-(dx, grid, A, BCcorr) = FDMd2dx2(L, BC1, BC2, N)      # Task 2.2 - Plotting the solution
+def f(grid):
+    y = np.zeros(0)
+    for i in range(len(grid)):
+        y = np.append(y, M[i] / (I(grid[i]) * E))
+    return y
 
-if isinstance(BC1, Dirichlet) & isinstance(BC2, Dirichlet):
-    grid_comp = grid[1:-1]
-    RHS = f(grid_comp) - BCcorr
-    u = sp.sparse.linalg.spsolve(A, RHS)  
-    u = np.concatenate((BC1.value, u), axis = None)
-    u = np.concatenate((u, BC2.value), axis = None)
+(dx, grid, A, BCcorr) = FDMd2dx2(L, BC1, BC2, N)
 
-elif isinstance(BC1, Dirichlet) & isinstance(BC2, Neumann):
-    grid_comp = grid[1:]
-    RHS = f(grid_comp) - BCcorr
-    u = sp.sparse.linalg.spsolve(A, RHS)  
-    u = np.concatenate((BC1.value, u), axis = None)
+grid_comp = grid[1:-1]
+RHS = f(grid_comp) - BCcorr
+u = sp.sparse.linalg.spsolve(A, RHS)  
+u = np.concatenate((BC1.value, u), axis = None)
+u = np.concatenate((u, BC2.value), axis = None)
 
-plt.plot(grid, u, label = 'Approximative solution')
-plt.plot(grid, exact(grid), label = 'Exact solution')
-plt.title('y´´ = e^x, y(0) = 1, y(3) = e')
-plt.xlabel('x')
-plt.ylabel('y')
+plt.plot(grid, u, label = 'Approximate Deflection (m)')
+plt.xlabel('Distance along the beam (m)')
+plt.ylabel('Deflection (m)')
 plt.legend()
-
 plt.show()
+print(min(u))
 
-Ns = [10, 100, 1000, 10000]                   # Task 2.3 - showing second order convergence - global error
-errs = np.zeros(0)
-dxs = np.zeros(0)
-for N in Ns:
-    (dx, grid, A, BCcorr) = FDMd2dx2(L, BC1, BC2, N)     
+### TASK2 ###
 
-    if isinstance(BC1, Dirichlet) & isinstance(BC2, Dirichlet):
-        grid_comp = grid[1:-1]
-        RHS = f(grid_comp) - BCcorr
-        u = sp.sparse.linalg.spsolve(A, RHS)  
-        u = np.concatenate((BC1.value, u), axis = None)
-        u = np.concatenate((u, BC2.value), axis = None)
-        exact_sol = exact(grid)
-        global_err = np.linalg.norm(u[-2] - exact_sol[-2])
-        errs = np.append(errs, global_err)
-        dxs = np.append(dxs, dx)
+# def f(grid):
+#     x = np.e ** grid
+#     return x
 
-    elif isinstance(BC1, Dirichlet) & isinstance(BC2, Neumann):
-        grid_comp = grid[1:]
-        RHS = f(grid_comp) - BCcorr
-        u = sp.sparse.linalg.spsolve(A, RHS)  
-        u = np.concatenate((BC1.value, u), axis = None)
-        exact_sol = exact(grid)
-        global_err = np.linalg.norm(u[-1] - exact_sol[-1])
-        errs = np.append(errs, global_err)
-        dxs = np.append(dxs, dx)
+# L = 3
+# N = 50
+# BC1 = Dirichlet(1)
+# BC2 = Dirichlet(np.e)
 
-log_dxs = np.log(dxs)
-log_errs = np.log(errs)
-plt.plot(log_dxs, log_errs, label = 'Log-Log errors')
-plt.legend()
-plt.xlabel('ln(Delta x)')
-plt.ylabel('ln(err)')
+# # def exact(x):                                 #Dirichlet-Neumann Homogenous
+# #     y = np.e ** x + (np.e-np.e**3) * x
+# #     return y
 
-plt.show()
+# def exact(x):                                   #Dirichlet-Dirichlet Homogenous
+#     y = np.e ** x + (np.e-np.e**3) / 3 * x
+#     return y
+
+# (dx, grid, A, BCcorr) = FDMd2dx2(L, BC1, BC2, N)      # Task 2.2 - Plotting the solution
+
+# if isinstance(BC1, Dirichlet) & isinstance(BC2, Dirichlet):
+#     grid_comp = grid[1:-1]
+#     RHS = f(grid_comp) - BCcorr
+#     u = sp.sparse.linalg.spsolve(A, RHS)  
+#     u = np.concatenate((BC1.value, u), axis = None)
+#     u = np.concatenate((u, BC2.value), axis = None)
+
+# elif isinstance(BC1, Dirichlet) & isinstance(BC2, Neumann):
+#     grid_comp = grid[1:]
+#     RHS = f(grid_comp) - BCcorr
+#     u = sp.sparse.linalg.spsolve(A, RHS)  
+#     u = np.concatenate((BC1.value, u), axis = None)
+
+# plt.plot(grid, u, label = 'Approximative solution')
+# plt.plot(grid, exact(grid), label = 'Exact solution')
+# plt.title('y´´ = e^x, y(0) = 1, y(3) = e')
+# plt.xlabel('x')
+# plt.ylabel('y')
+# plt.legend()
+
+# plt.show()
+
+# Ns = [10, 100, 1000, 10000]                   # Task 2.3 - showing second order convergence - global error
+# errs = np.zeros(0)
+# dxs = np.zeros(0)
+# for N in Ns:
+#     (dx, grid, A, BCcorr) = FDMd2dx2(L, BC1, BC2, N)     
+
+#     if isinstance(BC1, Dirichlet) & isinstance(BC2, Dirichlet):
+#         grid_comp = grid[1:-1]
+#         RHS = f(grid_comp) - BCcorr
+#         u = sp.sparse.linalg.spsolve(A, RHS)  
+#         u = np.concatenate((BC1.value, u), axis = None)
+#         u = np.concatenate((u, BC2.value), axis = None)
+#         exact_sol = exact(grid)
+#         global_err = np.linalg.norm(u[-2] - exact_sol[-2])
+#         errs = np.append(errs, global_err)
+#         dxs = np.append(dxs, dx)
+
+#     elif isinstance(BC1, Dirichlet) & isinstance(BC2, Neumann):
+#         grid_comp = grid[1:]
+#         RHS = f(grid_comp) - BCcorr
+#         u = sp.sparse.linalg.spsolve(A, RHS)  
+#         u = np.concatenate((BC1.value, u), axis = None)
+#         exact_sol = exact(grid)
+#         global_err = np.linalg.norm(u[-1] - exact_sol[-1])
+#         errs = np.append(errs, global_err)
+#         dxs = np.append(dxs, dx)
+
+# log_dxs = np.log(dxs)
+# log_errs = np.log(errs)
+# plt.plot(log_dxs, log_errs, label = 'Log-Log errors')
+# plt.legend()
+# plt.xlabel('ln(Delta x)')
+# plt.ylabel('ln(err)')
+
+# plt.show()
