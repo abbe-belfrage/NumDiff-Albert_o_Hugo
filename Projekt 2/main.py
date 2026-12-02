@@ -37,84 +37,180 @@ def FDMd2dx2(L, BCleft, BCright, N = 100):
 def FDMSturmLiouville(a, b, BCleft, BCright, q, N = 100):
     A = sp.sparse.diags([1, -2, 1], [-1, 0, 1], shape = (N, N))
     A = A.tocsr()  
+    BC_corr = np.zeros(N)   # Flyttade den hit //Hugo
     if isinstance(BCleft, Dirichlet) & isinstance(BCright, Dirichlet): 
         grid = np.linspace(a, b, N + 2)
-        dx = (b - a) / (N+1)                                     
+        dx = (b - a) / (N+1)      
+        
+        BC_corr[0] = BCleft.value / (dx ** 2)
+        BC_corr[-1] = BCright.value / (dx ** 2)                               
     if isinstance(BCleft, Dirichlet) & isinstance(BCright, Neumann):
         dx = (b - a) / N                   
-        grid = np.linspace(a, b, N)                                                   
-        BC_corr = np.zeros(N)                                   
+        grid = np.linspace(a, b, N+1) #Ändrade från N+2 till N+1 //Hugo                                       
+                                        
         BC_corr[-1] = 2 * BCright.value / dx
         A[N - 1, N - 2] = 2 * A[N - 1, N -2]
-    for i in range(len(grid) - 2):
-        A[i, i] = A[i, i] - q(i * dx) * dx ** 2
+    for i in range(N): #Ändrade från range(N+2) till range(N)  då de olika storlekarna fuckade lite med allt//Hugo
+        A[i, i] = A[i, i] - q(grid[i + 1]) * (dx ** 2) # Ändrade q(i * dx) * dx ** 2 så att den tar rätt grid point
     A = 1 / (dx ** 2) * A
     return dx, grid, A, BC_corr
 
-
-### Task4 ###
+### Task5 ###
 
 a = 0
 b = 1
 BC1 = Dirichlet(0)
-BC2 = Neumann(0)
+BC2 = Dirichlet(0) 
 N = 499
-def q(x):
-    return 0
+num_states = 6 
 
-(dx, grid, A, BCcorr) = FDMSturmLiouville(a, b, BC1, BC2, q, N)
+#Potential Barriärer
+def V(x):
+    return 0 # Task 5.2 
 
-E, V = scipy.sparse.linalg.eigs(A, k = 3, which = 'SM')
-ind = np.argsort(np.abs(E))
+def V(x):
+    return 700*(0.5-np.abs(x-0.5)) # Task 5.3 Triangelbarriär
+
+def V(x):
+    return 800 * (np.sin(2 * np.pi * x) ** 2) #Dubbel states
+
+def V(x):
+    return 1000 * (np.sin(3 * np.pi * x)**2) #Trippel states
+
+def V(x):
+    if x < 0.4 or x > 0.6:
+        return 0
+    else:
+        return 400 # Task 5.3 EGEN Barriär
+
+
+
+(dx, grid, A, BCcorr) = FDMSturmLiouville(a, b, BC1, BC2, V, N)
+
+E, psi = scipy.sparse.linalg.eigs(A, k = num_states, which = 'SM')
+
+E = -np.real(E)    # E = -lambda
+psi = np.real(psi) #Ta realdelen
+
+ind = np.argsort(E)      # sORTERAR ENERGIERNA OCH VÅGFUNKTIONERNA SÅ ATT DE ÄR I RÄTT ORDNING
 E = E[ind]
-V = V[:,ind]
+psi = psi[:, ind]
 
-def lambda_exact(k):
-    return - (np.pi ** 2) * ((k  + 1/2) ** 2)
-
-for i in range(3):
-    print(f'Exact value: {lambda_exact(i)}')
-    print(f'Approximate value: {E[i]}')
+for k in range(num_states):
+    print(f'k={k}: E = {E[k]:.6f}')
 
 
-plt.plot(grid, V[:, 0], label = 'Eigenmode k=0')
-plt.plot(grid, V[:, 1], label = 'Eigenmode k=1')
-plt.plot(grid, V[:, 2], label = 'Eigenmode k=2')
+for k in range(num_states):
+    norm = np.sqrt(dx * np.sum(psi[:, k] ** 2)) # Normberäkning
+    psi[:, k] = psi[:, k] / norm
+
+# Fixa grid storleken o lägg in start o end värdena i psi
+psi = np.vstack([
+    np.full(num_states, BC1.value),
+    psi,
+    np.full(num_states, BC2.value)
+])
+
+
+#Plottar dem
+
+C = 30   # Scaling factor for wave functions (adjust so waves don't overlap too much)
+D = 40   # Scaling factor for probability densities
+
+# 1. Vågfunktionerna psi_k(x)
+plt.figure()
+V_grid = np.array([V(x) for x in grid])
+plt.plot(grid, V_grid, 'k-', linewidth=2, label='V(x)')
+for k in range(num_states):
+    plt.plot(grid, C * psi[:, k] + E[k], label=f'k={k}')
 plt.xlabel('x')
-plt.ylabel('Value of Eigenmode')
+plt.ylabel('Energy E / Wave function')
+plt.title('Wave functions / Long potential wall')
 plt.legend()
 plt.show()
 
-Ns = np.array([10, 100, 1000, 2000, 4000])
-errs_lambda0 = np.zeros(0)
-errs_lambda1 = np.zeros(0)
-errs_lambda2 = np.zeros(0)
-for N in Ns:
-    (dx, grid, A, BCcorr) = FDMSturmLiouville(a, b, BC1, BC2, q, N)     
+# 2. Sannolikhetstätheterna abs(psi_k(x))^2 + Potential V(x)
+plt.figure()
+V_grid = np.array([V(x) for x in grid])
+plt.plot(grid, V_grid, 'k-', linewidth=2, label='V(x)') # V = 0 över hela här
+
+for k in range(num_states):
+    plt.plot(grid, D * (psi[:, k] ** 2) + E[k], label=f'k={k}')
+    plt.axhline(E[k], color='gray', linestyle='--', linewidth=0.4)
+plt.xlabel('x')
+plt.ylabel('Energy E / Probability density')
+plt.title('Probability densities / Long potential wall')
+plt.legend()
+plt.show()
+
+
+### Task4 ###
+
+# a = 0
+# b = 1
+# BC1 = Dirichlet(0)
+# BC2 = Neumann(0)
+# N = 499
+# def q(x):
+#     return 0
+
+# (dx, grid, A, BCcorr) = FDMSturmLiouville(a, b, BC1, BC2, q, N)
+
+# E, V = scipy.sparse.linalg.eigs(A, k = 3, which = 'SM')
+# ind = np.argsort(np.abs(E))
+# E = E[ind]
+# V = V[:,ind]
+
+# def lambda_exact(k):
+#     return - (np.pi ** 2) * ((k  + 1/2) ** 2)
+
+# for i in range(3):
+#     print(f'Exact value: {lambda_exact(i)}')
+#     print(f'Approximate value: {E[i]}')
+
+
+# # plt.plot(grid, V[:, 0], label = 'Eigenmode k=0')
+# # plt.plot(grid, V[:, 1], label = 'Eigenmode k=1')
+# # plt.plot(grid, V[:, 2], label = 'Eigenmode k=2')
+# plt.plot(grid, np.concatenate((BC1.value, V[:, 0]), axis=None), label = 'Eigenmode k=0') # Lägger till Första värdet o matriserna
+# plt.plot(grid, np.concatenate((BC1.value, V[:, 1]), axis=None), label = 'Eigenmode k=1')
+# plt.plot(grid, np.concatenate((BC1.value, V[:, 2]), axis=None), label = 'Eigenmode k=2')
+
+# plt.xlabel('x')
+# plt.ylabel('Value of Eigenmode')
+# plt.legend()
+# plt.show()
+
+# Ns = np.array([10, 100, 1000, 2000, 4000])
+# errs_lambda0 = np.zeros(0)
+# errs_lambda1 = np.zeros(0)
+# errs_lambda2 = np.zeros(0)
+# for N in Ns:
+#     (dx, grid, A, BCcorr) = FDMSturmLiouville(a, b, BC1, BC2, q, N)     
     
-    E, V = scipy.sparse.linalg.eigs(A, k = 3, which = 'SM')
-    ind = np.argsort(np.abs(E))
-    E = E[ind]
-    V = V[:,ind]
-    err0 = np.linalg.norm(E[0] - lambda_exact(0))
-    errs_lambda0 = np.append(errs_lambda0, err0)
-    err1 = np.linalg.norm(E[1] - lambda_exact(1))
-    errs_lambda1 = np.append(errs_lambda1, err1)
-    err2 = np.linalg.norm(E[2] - lambda_exact(2))
-    errs_lambda2 = np.append(errs_lambda2, err2)
+#     E, V = scipy.sparse.linalg.eigs(A, k = 3, which = 'SM')
+#     ind = np.argsort(np.abs(E))
+#     E = E[ind]
+#     V = V[:,ind]
+#     err0 = np.linalg.norm(E[0] - lambda_exact(0))
+#     errs_lambda0 = np.append(errs_lambda0, err0)
+#     err1 = np.linalg.norm(E[1] - lambda_exact(1))
+#     errs_lambda1 = np.append(errs_lambda1, err1)
+#     err2 = np.linalg.norm(E[2] - lambda_exact(2))
+#     errs_lambda2 = np.append(errs_lambda2, err2)
 
-log_Ns = np.log(Ns)
-log_errs0 = np.log(errs_lambda0)
-log_errs1 = np.log(errs_lambda1)
-log_errs2 = np.log(errs_lambda2)
-plt.plot(log_Ns, log_errs0, label = 'Log-Log Eigenvalue k=0 errors')
-plt.plot(log_Ns, log_errs1, label = 'Log-Log Eigenvalue k=1 errors')
-plt.plot(log_Ns, log_errs2, label = 'Log-Log Eigenvalue k=2 errors')
-plt.legend()
-plt.xlabel('ln(N)')
-plt.ylabel('ln(err)')
+# log_Ns = np.log(Ns)
+# log_errs0 = np.log(errs_lambda0)
+# log_errs1 = np.log(errs_lambda1)
+# log_errs2 = np.log(errs_lambda2)
+# plt.plot(log_Ns, log_errs0, label = 'Log-Log Eigenvalue k=0 errors')
+# plt.plot(log_Ns, log_errs1, label = 'Log-Log Eigenvalue k=1 errors')
+# plt.plot(log_Ns, log_errs2, label = 'Log-Log Eigenvalue k=2 errors')
+# plt.legend()
+# plt.xlabel('ln(N)')
+# plt.ylabel('ln(err)')
 
-plt.show()
+# plt.show()
 
 
 
