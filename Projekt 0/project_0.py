@@ -25,13 +25,13 @@ class LTE(ivp):
             return self.A * y
 
     def exact(self, t):             #Probably can't handle matrices
-        return self.y0 * scipy.linalg.expm(t*self.A)
+        return scipy.linalg.expm(t * self.A) @ self.y0
 
 class Solver:
     def __init__(self, ivp, N):
         self.ivp = ivp
         self.N = N
-        self.u = ivp.y0
+        self.u = np.atleast_1d(ivp.y0).astype(float)
         self.grid = np.linspace(ivp.t0, ivp.T, N + 1)
         self.h = (ivp.T - ivp.t0) / N
         return self
@@ -47,11 +47,13 @@ class ExplicitEuler(Solver):
         return un + self.h * self.ivp.f(tn, un)
 
     def integrate(self):
-            us = np.zeros(self.N + 1)
+            us = np.zeros((len(self.u), self.N + 1))
             for i in range(self.N):
-                us[i] = self.u
+                for j in range(len(self.u)):
+                    us[j, i] = self.u[j]
                 self.u = self.step(self.grid[i], self.u)
-            us[self.N] = self.u
+            for j in range(len(self.u)):
+                us[j, self.N] = self.u[j]
             return self.grid, us
 
 class Evaluator:                               #Evaluates error for solver class when exact answer is known
@@ -99,28 +101,27 @@ class Evaluator:                               #Evaluates error for solver class
 
 ###Task 6###
 
-ivp = LTE(t0 = 0, T = 1, y0 = 2, A = -1)
-evaluator = Evaluator(ivp , ExplicitEuler)
-Ns = [10, 100, 1000]
-errs, grids = evaluator.errvsh(Ns, True)
-plt.plot(grids, errs)
-#print(errs)
-#ts, errs = evaluator.errvstime(N = 100, bool = True)
-#plt.plot(ts, errs)
+# ivp = LTE(t0 = 0, T = 1, y0 = 2, A = -1)
+# evaluator = Evaluator(ivp , ExplicitEuler)
+# Ns = [10, 100, 1000]
+# errs, grids = evaluator.errvsh(Ns, True)
+# plt.plot(grids, errs)
+# print(errs)
+# ts, errs = evaluator.errvstime(N = 100, bool = True)
+# plt.plot(ts, errs)
 
-plt.show()
+# plt.show()
 
 ###Task 1-5###
-
-#ivp = LTE(t0 = 0 , T = 1, y0 = np.array([2]) , A = np.array([[-1]]))
-#solver = ExplicitEuler(ivp, N = 100)
-#ts, us = solver.integrate()
-## Plot the approximations { u_n } vs . the temporal
-## grid points { t_n }:
-#plt.plot(ts, us, color = 'blue')
-
-#ts = np.linspace(0, 1)
-#ys = [ivp.exact(t) @ ivp.y0 for t in ts ]
-#plt.plot(ts, ys, color = 'orange')
-
-#plt.show()
+print(np.diag([-1, -2, -4]))
+ivp = LTE(t0 = 0 , T = 1, y0 = np.array([1, 2, 4]) , A = np.diag([-1, -2, -4]))
+solver = ExplicitEuler(ivp, N = 1000)
+ts, us = solver.integrate()
+print(us[0])
+# Plot the approximations { u_n } vs . the temporal
+# grid points { t_n }:
+plt.plot(ts, us[0], color = 'blue', label = 'y0 = 1, exp -1')
+plt.plot(ts, us[1], color = 'orange', label = 'y0 = 2, exp -2')
+plt.plot(ts, us[2], color = 'red', label = 'y0 = 4, exp -4')
+plt.legend()
+plt.show()
