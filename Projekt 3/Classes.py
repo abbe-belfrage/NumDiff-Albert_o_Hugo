@@ -28,6 +28,12 @@ class ivp:
 class DiffusionProblem(ivp):
     def __init__(self, t0, T, y0):
         super().__init__(t0, T, y0)
+
+class DiffConvProblem(ivp):
+    def __init__(self, t0, T, y0, a, d):
+        super().__init__(t0, T, y0)
+        self.a = a
+        self.d = d
     
 
 class Solver:
@@ -156,6 +162,67 @@ class CrankNicolson(TrapezoidalRule):
         mat1 = sp.sparse.eye(n).tocsr() - self.h / 2 * self.A
         inv_mat1 = sp.sparse.linalg.inv(mat1).tocsr()
         mat2 = sp.sparse.eye(n).tocsr() + self.h / 2 * self.A
+        self.mat = inv_mat1 @ mat2
+ 
+    def step(self, tn, un):
+        return self.mat @ un
+
+    def integrate(self):
+        tt, us = super().integrate()
+        zero_row = np.zeros((1, us.shape[1]))
+        if isinstance(self.BCleft, Dirichlet) & isinstance(self.BCright, Dirichlet):
+            us = np.vstack((zero_row, us, zero_row))
+        if isinstance(self.BCleft, Dirichlet) & isinstance(self.BCright, Neumann):
+            us = np.vstack((zero_row, us))
+        return tt, us
+
+def FDMd2dx2(L, BCleft, BCright, N = 100):
+    A = sp.sparse.diags([1, -2, 1], [-1, 0, 1], shape = (N, N))
+    A = A.tocsr()
+    if isinstance(BCleft, Dirichlet) & isinstance(BCright, Dirichlet):
+        dx = L / (N+1)
+        grid = np.linspace(0, L, N + 2)                                                 #Osäker på om det bör vara N+2 eller N+1. Se project instructions
+    if isinstance(BCleft, Dirichlet) & isinstance(BCright, Neumann):                    #Approach 1 from lecture notes week3
+        dx = L / N
+        grid = np.linspace(dx, L, N)                                                    #I replace beta in with u_(N+1) in the notes from the project instructions
+        grid = np.concatenate((0, grid), axis = None)                                   #I then use u_(N+1) = u_(N-1) + 2* delta_x * beta from lecture notes on approach one
+        A[N - 1, N - 2] = 2 * A[N - 1, N -2]
+    A = 1 / (dx ** 2) * A
+    return dx, grid, A
+
+def FDMddx(L, BCleft, BCright, N = 100):
+    A = sp.sparse.diags([-1, 0, 1], [-1, 0, 1], shape = (N, N))                 #Se förel-anteckningar lv3
+    A = A.tocsr()
+    if isinstance(BCleft, Dirichlet) & isinstance(BCright, Dirichlet):
+        dx = L / (N+1)
+        grid = np.linspace(0, L, N + 2)                                                 
+    if isinstance(BCleft, Dirichlet) & isinstance(BCright, Neumann):                    
+        dx = L / N
+        grid = np.linspace(dx, L, N)                                                    
+        grid = np.concatenate((0, grid), axis = None)                                   
+        #A[N - 1, N - 2] = 2 * A[N - 1, N -2]                       # Behöver korrigeras för ddx
+    A = 1 / (2 * dx) * A
+    return dx, grid, A
+
+class DiffConvSolver(TrapezoidalRule):
+    def __init__(self, ivp, N_t, N_x, L, BCleft, BCright):
+        Solver.__init__(self, ivp, N_t)
+        self.N_x = N_x
+        self.BCleft = BCleft
+        self.BCright = BCright
+        self.L = L
+        N = self.N_x
+        dx, grid, T_deltax = FDMd2dx2(L, BCleft, BCright, N_x)
+        self.T_deltax = T_deltax
+        dx, grid, S_deltax = FDMddx(L, BCleft, BCright, N_x)
+        self.S_deltax = S_deltax
+
+
+        #Lista ut hur den här biten ska skrivas för TrapezoidalRule för ConvDiff. Papper o penna...  
+        f_mat = self.h / 2 * (ivp.d * self.T_deltax - ivp.a * self.S_deltax)
+        mat1 = sp.sparse.eye(N).tocsr() - f_mat
+        inv_mat1 = sp.sparse.linalg.inv(mat1).tocsr()
+        mat2 = sp.sparse.eye(N).tocsr() + f_mat
         self.mat = inv_mat1 @ mat2
  
     def step(self, tn, un):
