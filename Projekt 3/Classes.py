@@ -34,7 +34,12 @@ class DiffConvProblem(ivp):
         super().__init__(t0, T, y0)
         self.a = a
         self.d = d
-    
+
+class AdvectionEquation(ivp):
+    def __init__(self, t0, T, y0, a):
+        super().__init__(t0, T, y0)
+        self.a = a
+
 
 class Solver:
     def __init__(self, ivp, N):
@@ -217,8 +222,6 @@ class DiffConvSolver(TrapezoidalRule):
         dx, grid, S_deltax = FDMddx(L, BCleft, BCright, N_x)
         self.S_deltax = S_deltax
 
-
-        #Lista ut hur den här biten ska skrivas för TrapezoidalRule för ConvDiff. Papper o penna...  
         f_mat = self.h / 2 * (ivp.d * self.T_deltax - ivp.a * self.S_deltax)
         mat1 = sp.sparse.eye(N).tocsr() - f_mat
         inv_mat1 = sp.sparse.linalg.inv(mat1).tocsr()
@@ -236,3 +239,24 @@ class DiffConvSolver(TrapezoidalRule):
         if isinstance(self.BCleft, Dirichlet) & isinstance(self.BCright, Neumann):
             us = np.vstack((zero_row, us))
         return tt, us
+
+def LW_t_step(U_nj, a, mu):
+    return (a * mu / 2) * (1 + a * mu) * np.roll(U_nj, 1) + (1 - a ** 2 * mu ** 2) * U_nj - (a * mu / 2) * (1 - a * mu) * np.roll(U_nj, -1)
+
+class LaxWendroffSolver(Solver):
+    def __init__(self, ivp, N_t, N_x):
+        super().__init__(ivp, N_t)
+        self.N_x = N_x
+        self.N_t = N_t
+        self.dx = 1 / N_x
+        self.grid_x = np.linspace(0, 1 - self.dx, N_x)
+        self.mu = self.h / self.dx
+
+    def integrate(self):
+        Us = np.zeros((self.N_x, self.N_t + 1))
+        Us[:, 0] = self.u
+        for i in range(self.N_t):
+            self.u = LW_t_step(self.u, self.ivp.a, self.mu)
+            Us[:, i + 1] = self.u
+        Us = np.vstack((Us, Us[0:1, : ]))
+        return self.grid, Us
