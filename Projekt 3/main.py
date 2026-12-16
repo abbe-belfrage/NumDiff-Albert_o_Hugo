@@ -4,7 +4,7 @@ import scipy.linalg
 import matplotlib.pyplot as plt
 import Classes
 
-T = 5
+T = 1
 M = 1500
 N = 200
 def g(x):
@@ -13,7 +13,7 @@ def g(x):
 tt = np.linspace (0, T, M + 1)
 xx = np.linspace (0, 1, N + 1)
 
-d = 0.01
+d = 0.1
 PDE = Classes.ViscousBurger(0, T, g(xx[0:-1]), d)
 tt, U = Classes.ViscousBurgerSolver(PDE, M, N).integrate()
 

@@ -283,7 +283,9 @@ class ViscousBurgerSolver(Solver):
         self.grid_x = np.linspace(0, 1 - self.dx, N_x)
         self.mu = self.h / self.dx
 
-        T_dx = sp.sparse.diags([1, -2, 1], [-1, 0, 1], shape = (N_x, N_x))
+        T_dx = sp.sparse.diags([1, -2, 1], [-1, 0, 1], shape = (N_x, N_x)).tolil()
+        T_dx[0, -1] = 1
+        T_dx[-1, 0] = 1
         T_dx = 1 / (self.dx ** 2) * T_dx.tocsr()
         mat1 = sp.sparse.eye(N_x).tocsr() - self.ivp.d * self.h / 2 * T_dx
         mat2 = sp.sparse.eye(N_x).tocsr() + self.ivp.d * self.h / 2 * T_dx
