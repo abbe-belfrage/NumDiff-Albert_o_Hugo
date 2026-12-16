@@ -240,7 +240,7 @@ class DiffConvSolver(TrapezoidalRule):
             us = np.vstack((zero_row, us))
         return tt, us
 
-def LW_t_step(U_nj, a, mu):
+def LW_advection_t_step(U_nj, a, mu):
     return (a * mu / 2) * (1 + a * mu) * np.roll(U_nj, 1) + (1 - a ** 2 * mu ** 2) * U_nj - (a * mu / 2) * (1 - a * mu) * np.roll(U_nj, -1)
 
 class LaxWendroffSolver(Solver):
@@ -256,7 +256,7 @@ class LaxWendroffSolver(Solver):
         Us = np.zeros((self.N_x, self.N_t + 1))
         Us[:, 0] = self.u
         for i in range(self.N_t):
-            self.u = LW_t_step(self.u, self.ivp.a, self.mu)
+            self.u = LW_advection_t_step(self.u, self.ivp.a, self.mu)
             Us[:, i + 1] = self.u
         Us = np.vstack((Us, Us[0:1, : ]))
         return self.grid, Us
