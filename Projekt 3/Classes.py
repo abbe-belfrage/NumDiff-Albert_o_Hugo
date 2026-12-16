@@ -40,6 +40,11 @@ class AdvectionEquation(ivp):
         super().__init__(t0, T, y0)
         self.a = a
 
+class ViscousBurger(ivp):
+    def __init__(self, t0, T, y0, d):
+        super().__init__(t0, T, y0)
+        self.d = d
+
 
 class Solver:
     def __init__(self, ivp, N):
@@ -257,6 +262,41 @@ class LaxWendroffSolver(Solver):
         Us[:, 0] = self.u
         for i in range(self.N_t):
             self.u = LW_advection_t_step(self.u, self.ivp.a, self.mu)
+            Us[:, i + 1] = self.u
+        Us = np.vstack((Us, Us[0:1, : ]))
+        return self.grid, Us
+
+def LW(U_nj, mu):
+    U_nj_prev = np.roll(U_nj, 1)
+    U_nj_next = np.roll(U_nj, -1)
+    du = (U_nj_next - U_nj_prev) / 2
+    d2u = (U_nj_next - 2 * U_nj + U_nj_prev)
+
+    return U_nj - mu * U_nj * du + mu ** 2 * U_nj * du ** 2 + (1/2) * mu ** 2 * U_nj ** 2 * d2u
+
+class ViscousBurgerSolver(Solver):
+    def __init__(self, ivp, N_t, N_x):
+        super().__init__(ivp, N_t)
+        self.N_x = N_x
+        self.N_t = N_t
+        self.dx = 1 / N_x
+        self.grid_x = np.linspace(0, 1 - self.dx, N_x)
+        self.mu = self.h / self.dx
+
+        T_dx = sp.sparse.diags([1, -2, 1], [-1, 0, 1], shape = (N_x, N_x))
+        T_dx = 1 / (self.dx ** 2) * T_dx.tocsr()
+        mat1 = sp.sparse.eye(N_x).tocsr() - self.ivp.d * self.h / 2 * T_dx
+        mat2 = sp.sparse.eye(N_x).tocsr() + self.ivp.d * self.h / 2 * T_dx
+        self.mat = sp.sparse.linalg.inv(mat1).tocsr() @ mat2
+
+    def step(self, U):
+        return self.mat @ LW(U, self.mu)
+
+    def integrate(self):
+        Us = np.zeros((self.N_x, self.N_t + 1))
+        Us[:, 0] = self.u
+        for i in range(self.N_t):
+            self.u = self.step(self.u)
             Us[:, i + 1] = self.u
         Us = np.vstack((Us, Us[0:1, : ]))
         return self.grid, Us
